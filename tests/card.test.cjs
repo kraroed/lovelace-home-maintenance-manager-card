@@ -337,3 +337,30 @@ test('wraps full card replacement with scroll capture and restoration', () => {
   assert.ok(replacement > capture, 'capture occurs before replacing card content');
   assert.ok(restore > replacement, 'scroll position is restored after replacing card content');
 });
+
+
+test('walks across a shadow-root boundary to preserve the dashboard scroll host', () => {
+  const cardUnderTest = new context.CardUnderTest();
+  const shadowHost = {
+    scrollTop: 240,
+    scrollHeight: 1800,
+    clientHeight: 600,
+    parentElement: null,
+  };
+  const shadowScroller = {
+    scrollTop: 125,
+    scrollHeight: 1200,
+    clientHeight: 500,
+    parentElement: null,
+    getRootNode: () => ({ host: shadowHost }),
+  };
+  cardUnderTest.parentElement = shadowScroller;
+
+  const saved = cardUnderTest._captureScrollState();
+  shadowScroller.scrollTop = 0;
+  shadowHost.scrollTop = 0;
+  cardUnderTest._restoreScrollState(saved);
+
+  assert.equal(shadowScroller.scrollTop, 125);
+  assert.equal(shadowHost.scrollTop, 240);
+});
