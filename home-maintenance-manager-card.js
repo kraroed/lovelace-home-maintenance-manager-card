@@ -788,6 +788,57 @@ class HomeMaintenanceManagerCard extends HTMLElement {
     </div>`;
   }
 
+  _captureScrollState() {
+    const ancestors = [];
+    const visited = new Set();
+    let current = this;
+
+    // Home Assistant dashboards may scroll in a regular ancestor or in a
+    // container above a shadow root. Walk both kinds of boundary.
+    while (current && !visited.has(current)) {
+      visited.add(current);
+      let parent = current.parentElement;
+      if (!parent && typeof current.getRootNode === "function") {
+        parent = current.getRootNode()?.host || null;
+      }
+      current = parent;
+      if (
+        current &&
+        typeof current.scrollTop === "number" &&
+        typeof current.scrollHeight === "number" &&
+        typeof current.clientHeight === "number" &&
+        current.scrollHeight > current.clientHeight + 1
+      ) {
+        ancestors.push({ element: current, top: current.scrollTop });
+      }
+    }
+
+    const viewport = typeof window !== "undefined" ? window : null;
+    return {
+      ancestors,
+      viewport,
+      x: viewport?.scrollX ?? 0,
+      y: viewport?.scrollY ?? 0,
+    };
+  }
+
+  _restoreScrollState(state) {
+    if (!state) return;
+    state.ancestors.forEach(({ element, top }) => {
+      if (element.scrollTop !== top) element.scrollTop = top;
+    });
+
+    // Some dashboard layouts scroll the document viewport rather than an
+    // element ancestor. Restore that position too when the host supports it.
+    if (
+      state.viewport &&
+      typeof state.viewport.scrollTo === "function" &&
+      (state.viewport.scrollX !== state.x || state.viewport.scrollY !== state.y)
+    ) {
+      state.viewport.scrollTo(state.x, state.y);
+    }
+  }
+
   render() {
     if (!this._hass || !this.config) return;
     const { tasks, summaries, historyTasks, equipment, insights } = this._discover();
@@ -834,6 +885,7 @@ class HomeMaintenanceManagerCard extends HTMLElement {
         return '<div class="equipment"><div class="equipment-main"><strong>' + this._escape(attrs.friendly_name || item.state) + '</strong><div class="equipment-meta">' + this._escape(metadata) + '</div>' + (lifecycle.length ? '<div class="equipment-lifecycle">' + lifecycle.join(" · ") + '</div>' : '') + '<div class="equipment-links">' + links + '</div></div></div>';
       }).join("")
       : '<div class="muted">No equipment records found.</div>';
+    const scrollState = this._captureScrollState();
     this.innerHTML = `
       <ha-card>
         <div class="header"><div class="title">${this._escape(this.config.title)}</div><div class="subtitle">Home maintenance at a glance</div></div>
@@ -914,6 +966,7 @@ class HomeMaintenanceManagerCard extends HTMLElement {
           .calendar-day{min-height:48px}.calendar-weekday{font-size:.65rem}
         }
       </style>`;
+    this._restoreScrollState(scrollState);
     this.querySelectorAll("[data-export-format]").forEach((select) => select.addEventListener("change", () => {
       this._exportFormat = select.value;
     }));
