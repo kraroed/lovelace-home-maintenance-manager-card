@@ -364,3 +364,46 @@ test('walks across a shadow-root boundary to preserve the dashboard scroll host'
   assert.equal(shadowScroller.scrollTop, 125);
   assert.equal(shadowHost.scrollTop, 240);
 });
+
+
+test('captures the focused task search field and text selection', () => {
+  const cardUnderTest = new context.CardUnderTest();
+  const active = {
+    dataset: { taskSearch: '' },
+    selectionStart: 3,
+    selectionEnd: 7,
+    selectionDirection: 'forward',
+  };
+  cardUnderTest.querySelector = (selector) => selector === ':focus' ? active : null;
+
+  const saved = cardUnderTest._captureFocusedControl();
+
+  assert.deepEqual(JSON.parse(JSON.stringify(saved)), {
+    selector: '[data-task-search]',
+    start: 3,
+    end: 7,
+    direction: 'forward',
+  });
+});
+
+test('restores search focus and caret after a Home Assistant state update', () => {
+  const cardUnderTest = new context.CardUnderTest();
+  let focusOptions;
+  let selection;
+  const replacement = {
+    focus(options) { focusOptions = options; },
+    setSelectionRange(start, end, direction) { selection = { start, end, direction }; },
+  };
+  cardUnderTest.querySelector = (selector) =>
+    selector === '[data-task-search]' ? replacement : null;
+
+  cardUnderTest._restoreFocusedControl({
+    selector: '[data-task-search]',
+    start: 4,
+    end: 4,
+    direction: 'none',
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(focusOptions)), { preventScroll: true });
+  assert.deepEqual(selection, { start: 4, end: 4, direction: 'none' });
+});
