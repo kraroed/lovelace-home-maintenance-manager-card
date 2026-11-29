@@ -30,6 +30,10 @@ The card provides a household maintenance overview with task status, due dates, 
 - Responsive mobile layout with stacked task cards, full-width action forms, easier-to-tap controls, and single-column task details on narrow screens.
 - Supports multiple Home Maintenance Manager configuration entries.
 
+## Production readiness roadmap
+
+The coordinated integration and card production-readiness milestones are tracked in the [Home Maintenance Manager 1.0 roadmap](https://github.com/kraroed/home-maintenance-manager/blob/main/ROADMAP.md).
+
 ## Requirements
 
 - Home Assistant.
