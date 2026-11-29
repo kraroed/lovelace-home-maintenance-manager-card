@@ -6,7 +6,12 @@ const source = fs.readFileSync('home-maintenance-manager-card.js', 'utf8');
 const context = {
   HTMLElement: class HTMLElement {},
   customElements: { define() {} },
-  window: { customCards: [] },
+  window: {
+    customCards: [],
+    scrollX: 0,
+    scrollY: 0,
+    scrollTo(x, y) { this.scrollX = x; this.scrollY = y; },
+  },
   Date, Map, Set, String, Number, Math, Array, Object,
 };
 vm.createContext(context);
@@ -290,4 +295,115 @@ test('schedule history displays friendly property name and retains instance iden
   }]);
   assert.match(html, /Property · Primary Residence/);
   assert.match(html, /Instance: property-two/);
+});
+
+
+test('preserves a scrolling dashboard ancestor when the card rerenders', () => {
+  const cardUnderTest = new context.CardUnderTest();
+  const scroller = {
+    scrollTop: 520,
+    scrollHeight: 2400,
+    clientHeight: 700,
+    parentElement: null,
+  };
+  cardUnderTest.parentElement = scroller;
+
+  const saved = cardUnderTest._captureScrollState();
+  scroller.scrollTop = 0;
+  cardUnderTest._restoreScrollState(saved);
+
+  assert.equal(scroller.scrollTop, 520);
+});
+
+test('preserves document viewport position when the dashboard uses window scrolling', () => {
+  const cardUnderTest = new context.CardUnderTest();
+  context.window.scrollX = 0;
+  context.window.scrollY = 380;
+
+  const saved = cardUnderTest._captureScrollState();
+  context.window.scrollY = 0;
+  cardUnderTest._restoreScrollState(saved);
+
+  assert.equal(context.window.scrollY, 380);
+  context.window.scrollY = 0;
+});
+
+test('wraps full card replacement with scroll capture and restoration', () => {
+  const capture = source.indexOf('const scrollState = this._captureScrollState();');
+  const replacement = source.indexOf('this.innerHTML = `', capture);
+  const restore = source.indexOf('this._restoreScrollState(scrollState);', replacement);
+
+  assert.ok(capture >= 0, 'render captures the current scroll position');
+  assert.ok(replacement > capture, 'capture occurs before replacing card content');
+  assert.ok(restore > replacement, 'scroll position is restored after replacing card content');
+});
+
+
+test('walks across a shadow-root boundary to preserve the dashboard scroll host', () => {
+  const cardUnderTest = new context.CardUnderTest();
+  const shadowHost = {
+    scrollTop: 240,
+    scrollHeight: 1800,
+    clientHeight: 600,
+    parentElement: null,
+  };
+  const shadowScroller = {
+    scrollTop: 125,
+    scrollHeight: 1200,
+    clientHeight: 500,
+    parentElement: null,
+    getRootNode: () => ({ host: shadowHost }),
+  };
+  cardUnderTest.parentElement = shadowScroller;
+
+  const saved = cardUnderTest._captureScrollState();
+  shadowScroller.scrollTop = 0;
+  shadowHost.scrollTop = 0;
+  cardUnderTest._restoreScrollState(saved);
+
+  assert.equal(shadowScroller.scrollTop, 125);
+  assert.equal(shadowHost.scrollTop, 240);
+});
+
+
+test('captures the focused task search field and text selection', () => {
+  const cardUnderTest = new context.CardUnderTest();
+  const active = {
+    dataset: { taskSearch: '' },
+    selectionStart: 3,
+    selectionEnd: 7,
+    selectionDirection: 'forward',
+  };
+  cardUnderTest.querySelector = (selector) => selector === ':focus' ? active : null;
+
+  const saved = cardUnderTest._captureFocusedControl();
+
+  assert.deepEqual(JSON.parse(JSON.stringify(saved)), {
+    selector: '[data-task-search]',
+    start: 3,
+    end: 7,
+    direction: 'forward',
+  });
+});
+
+test('restores search focus and caret after a Home Assistant state update', () => {
+  const cardUnderTest = new context.CardUnderTest();
+  let focusOptions;
+  let selection;
+  const replacement = {
+    focus(options) { focusOptions = options; },
+    setSelectionRange(start, end, direction) { selection = { start, end, direction }; },
+  };
+  cardUnderTest.querySelector = (selector) =>
+    selector === '[data-task-search]' ? replacement : null;
+
+  cardUnderTest._restoreFocusedControl({
+    selector: '[data-task-search]',
+    start: 4,
+    end: 4,
+    direction: 'none',
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(focusOptions)), { preventScroll: true });
+  assert.deepEqual(selection, { start: 4, end: 4, direction: 'none' });
 });
