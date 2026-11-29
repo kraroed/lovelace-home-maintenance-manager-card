@@ -31,7 +31,9 @@ class HomeMaintenanceManagerCard extends HTMLElement {
     // HA state updates can arrive while iOS date/text inputs are opening; rebuilding
     // innerHTML here would detach the focused input and dismiss the keyboard.
     if (this._taskActionForm) return;
+    const focusedControl = this._captureFocusedControl();
     this.render();
+    this._restoreFocusedControl(focusedControl);
   }
 
   getCardSize() {
@@ -786,6 +788,43 @@ class HomeMaintenanceManagerCard extends HTMLElement {
       <div class="history-list"><strong>Recent completions</strong>${historyMarkup}</div>
       ${scheduleMarkup}
     </div>`;
+  }
+
+  _captureFocusedControl() {
+    const active = this.querySelector?.(":focus");
+    if (!active?.dataset) return null;
+
+    const selectors = [
+      ["taskSearch", "[data-task-search]"],
+      ["historySearch", "[data-history-search]"],
+    ];
+    const match = selectors.find(([key]) => Object.prototype.hasOwnProperty.call(active.dataset, key));
+    if (!match) return null;
+
+    return {
+      selector: match[1],
+      start: Number.isInteger(active.selectionStart) ? active.selectionStart : null,
+      end: Number.isInteger(active.selectionEnd) ? active.selectionEnd : null,
+      direction: active.selectionDirection || "none",
+    };
+  }
+
+  _restoreFocusedControl(state) {
+    if (!state) return;
+    const target = this.querySelector?.(state.selector);
+    if (!target || typeof target.focus !== "function") return;
+    target.focus({ preventScroll: true });
+    if (
+      state.start !== null &&
+      state.end !== null &&
+      typeof target.setSelectionRange === "function"
+    ) {
+      try {
+        target.setSelectionRange(state.start, state.end, state.direction);
+      } catch {
+        // Some native input types do not support selection ranges.
+      }
+    }
   }
 
   _captureScrollState() {
